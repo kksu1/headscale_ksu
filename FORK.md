@@ -1,13 +1,13 @@
-# headscale v0.29.6 + `nodes set-ip`
+# headscale v0.29.8 + `nodes set-ip`
 
-A personal fork of headscale v0.29.6 that adds fixed node addresses:
+A personal fork of headscale v0.29.8 that adds fixed node addresses:
 
 - `nodes set-ip` assigns a fixed IPv4 and/or IPv6 address to an existing node,
   live, without restarting headscale.
 - A pre-auth key can carry a fixed address, which the node registering with it
   gets from the start (see [Fixed IP pre-auth keys](#fixed-ip-pre-auth-keys)).
 
-Everything else is upstream v0.29.6. The pre-auth key feature adds two columns
+Everything else is upstream v0.29.8. The pre-auth key feature adds two columns
 to `pre_auth_keys`, so rolling back to an image without it needs one SQL step
 first (see [Deploy and roll back](#deploy-and-roll-back)).
 
@@ -78,13 +78,13 @@ Things to know:
 
 - ACL `hosts` entries or rules written as raw IPs follow the IP, not the node.
 - Existing connections to the old address on peers break; clients reconnect.
-- `headscale version` reports `v0.29.6+setip`, stamped by `Dockerfile.setip`
+- `headscale version` reports `v0.29.8+setip`, stamped by `Dockerfile.setip`
   through `types.Version`. The database version check and the update check
-  ignore the `+setip` build metadata and treat it as v0.29.6, and the stored
-  database version becomes `v0.29.6+setip`. Rolling back to the official
-  v0.29.5 or v0.29.6 image is allowed (same minor version).
+  ignore the `+setip` build metadata and treat it as v0.29.8, and the stored
+  database version becomes `v0.29.8+setip`. Rolling back to any 0.29.x image
+  (official or setip) is allowed by the version check (same minor version).
 
-## Changes vs v0.29.6
+## Changes vs v0.29.8
 
 | File | Change |
 | --- | --- |
@@ -105,13 +105,14 @@ Things to know:
 ## Build
 
 ```sh
-docker build -f Dockerfile.setip -t headscale-local:v0.29.6-setip .
+docker build -f Dockerfile.setip -t headscale-local:v0.29.8-setip .
 ```
 
-Upstream 0.29.6 requires Go 1.27.3 or newer for custom builds
-(CVE-2026-111943). `Dockerfile.setip` builds with `golang:1.27.3-trixie` and
-uses the same digest-pinned `distroless/base-debian13` base as the official
-0.29.6 image; `headscale version` shows `v0.29.6+setip` and
+Upstream 0.29.x requires Go 1.27.3 or newer for custom builds
+(CVE-2026-111943); 0.29.8 still builds with `golang:1.27.3-trixie`, as its
+`Dockerfile.integration` does. `Dockerfile.setip` keeps the digest-pinned
+`distroless/base-debian13` base of the official 0.29.6 image (upstream
+unpinned it in 0.29.7); `headscale version` shows `v0.29.8+setip` and
 `built with: go1.27.3`. Docker builds have no `.git`, so Go cannot stamp the
 version itself; for another release pass `--build-arg VERSION=vX.Y.Z+setip`
 or change the `ARG` default.
@@ -125,14 +126,14 @@ entrypoint), so it is a drop-in swap of the `image:` line in compose.
 cd ~/headscale-admin
 docker compose stop headscale
 cp <data-dir>/db.sqlite <data-dir>/db.sqlite.bak-$(date +%F)   # backup
-# compose: image: headscale-local:v0.29.6-setip
+# compose: image: headscale-local:v0.29.8-setip
 docker compose up -d headscale
 docker compose exec headscale headscale nodes set-ip 8 100.64.0.56
 docker compose exec headscale headscale nodes list
 ```
 
-Rollback: set the previous `image:` line again (`headscale-local:v0.29.5-setip`
-or `headscale/headscale:v0.29.6`) and
+Rollback: set the previous `image:` line again (`headscale-local:v0.29.6-setip-fixedip`
+or another 0.29.x setip build) and
 `docker compose up -d headscale`. Assigned addresses stay in the database and
 keep working with the official image.
 
@@ -164,17 +165,18 @@ Upgrading again re-adds the columns.
 
 | Branch | Base |
 | --- | --- |
-| `setip-v0.29.6` | upstream tag `v0.29.6` (current) |
-| `setip-v0.29.5` | upstream tag `v0.29.5` (previous, kept for rollback) |
+| `setip-v0.29.8` | upstream tag `v0.29.8` (current, set-ip and fixed IP pre-auth keys) |
+| `setip-v0.29.6` | upstream tag `v0.29.6` (previous, kept for rollback) |
+| `setip-v0.29.5` | upstream tag `v0.29.5` (older) |
 
 Each branch is the set-ip commits rebased onto the upstream tag. For the next
-release: `git checkout -b setip-vX.Y.Z setip-v0.29.6 && git rebase --onto vX.Y.Z v0.29.6`, bump the Go and base
+release: `git checkout -b setip-vX.Y.Z setip-v0.29.8 && git rebase --onto vX.Y.Z v0.29.8`, bump the Go and base
 image pins in `Dockerfile.setip` to match upstream's `Dockerfile.integration`
 and `.goreleaser.yml`, then `go test ./hscontrol/...` and rebuild.
 
 ## headscale-admin "Set IP"
 
-A companion patch for headscale-admin (`dev` branch, branch `setip`) adds a
+A companion patch for headscale-admin (upstream tag `v0.28.0`, branch `setip`) adds a
 pencil button next to a node's IP addresses. It calls the endpoint above, sends
 only the family you changed, and shows headscale's error (in use, outside
 prefix, reserved) as a toast. Against an official headscale image the button
